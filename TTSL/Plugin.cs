@@ -530,6 +530,14 @@ public sealed class Plugin : IDalamudPlugin
     {
         if (Appearance.TryApplyCommand(args)) return;
         var arg = args.Trim().ToLowerInvariant();
+        if (arg.Equals("dtron", StringComparison.OrdinalIgnoreCase) ||
+            arg.Equals("dtroff", StringComparison.OrdinalIgnoreCase))
+        {
+            Configuration.DtrBarEnabled = arg.Equals("dtron", StringComparison.OrdinalIgnoreCase);
+            Configuration.Save();
+            UpdateDtrBar();
+            return;
+        }
         switch (arg)
         {
             case "config":

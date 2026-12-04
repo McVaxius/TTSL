@@ -1,3 +1,7 @@
+## 2026-12-04 - DTR commands (1.0.0.20)
+
+- **Added DTR commands.** Use `/ttsl dtron` or `/ttsl dtroff` to show or hide this plugin's server info bar entry.
+
 2026-11-28 - 1.0.0.18 - Backdrop memory
 
 - Release the previous backdrop while interface fonts reload. The selected backdrop returns when the window is ready.
