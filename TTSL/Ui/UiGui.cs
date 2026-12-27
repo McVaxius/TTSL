@@ -15,7 +15,10 @@ internal static class UiGui
     }
     internal static void TextDisabled(FormattableString text) => TextDisabled(UiText.F(text));
     internal static void BulletText(string text) => MaterialText.BulletText(UiText.T(text));
-    internal static bool ToggleAction(string original,ref bool value,MaterialIcon icon)
+    internal static string ToggleActionCaption(string label, bool value)
+        => UiText.T(label) + "  " + UiText.T(value ? "On" : "Off");
+
+    internal static bool ToggleAction(string original, ref bool value, Vector2 size)
     {
         var material=TtslPresentation.HasMaterial;
         var alpha=ImGui.GetStyle().Alpha;
@@ -23,12 +26,13 @@ internal static class UiGui
         var s=MaterialTheme.Metrics.Scale;var c=MaterialTheme.Current.Colors;
         using var rounding=new MaterialStyleScope();
         if(material) rounding.Style(ImGuiStyleVar.FrameRounding,4*s);
-        var label=UiText.T(original);var size=new Vector2(Math.Max(156*s,MaterialText.Measure(label).X+76*s),TtslPresentation.ControlHeight*s);
-        size.X=MaterialLayout.FitNextItemWidth(size.X,size.X);
+        var label = ToggleActionCaption(original, value);
+        var textSize = MaterialText.Measure(label);
+        size.X = MaterialLayout.FitNextItemWidth(size.X, textSize.X + 12 * s);
         ImGui.PushStyleColor(ImGuiCol.Button,MaterialTheme.Current.IsLcars ? MaterialLcars.Background : value?MaterialColor.Layer(c.SurfaceContainer,c.Primary,.15f):c.SurfaceContainerHigh);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered,MaterialColor.Layer(c.SurfaceContainerHigh,c.Primary,.22f));
         ImGui.PushStyleColor(ImGuiCol.ButtonActive,MaterialColor.Layer(c.SurfaceContainerHigh,c.Primary,.30f));
-        size.Y=Math.Max(size.Y,MaterialText.Measure(label).Y+2*ImGui.GetStyle().FramePadding.Y);
+        size.Y = Math.Max(size.Y, textSize.Y + 6 * s);
         bool clicked;
         Vector2 min,max;
         try
@@ -46,8 +50,9 @@ internal static class UiGui
         finally { ImGui.PopStyleColor(3); }
         var dl=ImGui.GetWindowDrawList();
         dl.AddRect(min,max,MaterialCanvas.Color(value?c.Primary:c.OutlineVariant),4*s);
-        MaterialIcons.Draw(icon,min+new Vector2(14*s,(size.Y-24*s)*.5f),24*s,c.OnSurface);
-        MaterialText.AddText(dl,min+new Vector2(50*s,(size.Y-MaterialText.Measure(label).Y)*.5f),MaterialCanvas.Color(c.OnSurface),label);
+        dl.PushClipRect(min, max, true);
+        try { MaterialText.AddText(dl, min + Vector2.Max(Vector2.Zero, (size - textSize) * .5f), MaterialCanvas.Color(c.OnSurface), label); }
+        finally { dl.PopClipRect(); }
         if(clicked)value=!value;MaterialLcars.Feedback(clicked, MaterialUiSoundCue.Toggle);return clicked;
     }
     private static (Vector2 Min, Vector2 PreviousMax, float Width, string Label) BeginField(string original, float preferredWidth, float minimum)

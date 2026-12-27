@@ -122,7 +122,7 @@ public sealed class SetupWizardWindow : Window, IDisposable
         windowMotion.DrawChrome();
         if (MaterialTheme.Current.IsLcars) MaterialLcars.Header(UiText.T("Setup Wizard"));
         UiGui.TitleWithButtons("TTSL Setup Wizard","TTSL "+UiText.T("Setup Wizard"), this);
-        if (MaterialTheme.Current.IsLcars || TtslPresentation.HasMaterial) TtslPresentation.Panel(DrawSteps, 0); else DrawSteps();
+        TtslPresentation.Panel(DrawSteps, 0);
         if (MaterialTheme.Current.IsLcars) MaterialLcars.Footer(UiText.T("Setup Wizard"));
     }
 
@@ -195,12 +195,23 @@ public sealed class SetupWizardWindow : Window, IDisposable
         UiGui.TextWrapped("These choices also control which sections are included when local HUD data is published.");
         ImGui.Spacing();
 
-        DrawCheckbox("Condition panel", ref draft!.ShowConditionPanel);
-        DrawCheckbox("Repair summary", ref draft.ShowRepairSummary);
-        DrawCheckbox("Party status list", ref draft.ShowPartyStatus);
-        DrawCheckbox("Party radar", ref draft.ShowPartyRadar);
-        DrawCheckbox("Krangle displayed names", ref draft.KrangleEnabled);
-        DrawCheckbox("DTR status entry", ref draft.DtrBarEnabled);
+        var labels = new[] { "Condition panel", "Repair summary", "Party status list", "Party radar", "Krangle displayed names", "DTR status entry" };
+        using var controls = MaterialControls.Push(MaterialControlContext.Toolbar);
+        var minimum = labels.Max(label => MaterialText.Measure(UiText.T(label)).X) + ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X;
+        var columns = ImGui.GetContentRegionAvail().X >= minimum * 2 + 12 * MaterialTheme.Metrics.Scale ? 2 : 1;
+        var idRoot = ImGui.GetID("");
+        if (!ImGui.BeginTable("##TTSLSetupPanels", columns, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.NoSavedSettings)) return;
+        ImGuiP.PushOverrideID(idRoot);
+        try
+        {
+            ImGui.TableNextColumn(); DrawCheckbox(labels[0], ref draft!.ShowConditionPanel);
+            ImGui.TableNextColumn(); DrawCheckbox(labels[1], ref draft.ShowRepairSummary);
+            ImGui.TableNextColumn(); DrawCheckbox(labels[2], ref draft.ShowPartyStatus);
+            ImGui.TableNextColumn(); DrawCheckbox(labels[3], ref draft.ShowPartyRadar);
+            ImGui.TableNextColumn(); DrawCheckbox(labels[4], ref draft.KrangleEnabled);
+            ImGui.TableNextColumn(); DrawCheckbox(labels[5], ref draft.DtrBarEnabled);
+        }
+        finally { ImGui.PopID(); ImGui.EndTable(); }
     }
 
     private void DrawRemoteAndReviewStep()
@@ -250,7 +261,15 @@ public sealed class SetupWizardWindow : Window, IDisposable
 
     private void DrawNavigation()
     {
-        if (UiGui.Button("Cancel"))
+        using var controls = MaterialControls.Push(MaterialControlContext.Toolbar);
+        var scale = MaterialTheme.Metrics.Scale;
+        var height = 27 * scale;
+        var gap = ImGui.GetStyle().ItemSpacing.X;
+        var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        var forward = step < 2 ? "Next" : "Finish";
+        var forwardWidth = ButtonWidth(forward);
+        var backWidth = step > 0 ? ButtonWidth("Back") : 0;
+        if (UiGui.Button("Cancel", new Vector2(ButtonWidth("Cancel"), height)))
         {
             DismissFirstRunIfNeeded();
             ResetDraft();
@@ -260,18 +279,21 @@ public sealed class SetupWizardWindow : Window, IDisposable
 
         if (step > 0)
         {
-            ImGui.SameLine();
-            if (UiGui.Button("Back"))
+            PositionButton(backWidth + gap + forwardWidth);
+            if (UiGui.Button("Back", new Vector2(backWidth, height)))
             {
                 step--;
                 finishError = string.Empty;
+                return;
             }
         }
 
-        ImGui.SameLine();
+        PositionButton(forwardWidth);
+        using var primary = new MaterialStyleScope();
+        primary.Color(ImGuiCol.Button, MaterialTheme.Current.Colors.PrimaryContainer);
         if (step < 2)
         {
-            if (UiGui.Button("Next"))
+            if (UiGui.Button("Next", new Vector2(forwardWidth, height)))
             {
                 step++;
                 finishError = string.Empty;
@@ -280,7 +302,7 @@ public sealed class SetupWizardWindow : Window, IDisposable
             return;
         }
 
-        if (!UiGui.Button("Finish"))
+        if (!UiGui.Button("Finish", new Vector2(forwardWidth, height)))
             return;
 
         var completed = draft!;
@@ -305,6 +327,17 @@ public sealed class SetupWizardWindow : Window, IDisposable
         dismissFirstRunOnClose = false;
         ResetDraft();
         IsOpen = false;
+
+        float ButtonWidth(string label) => Math.Max(82 * scale,
+            MaterialText.Measure(UiText.T(label)).X + 2 * ImGui.GetStyle().FramePadding.X);
+
+        void PositionButton(float width)
+        {
+            var extra = right - ImGui.GetItemRectMax().X - width;
+            if (extra >= gap) ImGui.SameLine(0, extra);
+            else if (width <= ImGui.GetContentRegionAvail().X)
+                ImGui.SetCursorScreenPos(new Vector2(right - width, ImGui.GetCursorScreenPos().Y));
+        }
     }
 
     private void DismissFirstRunIfNeeded()

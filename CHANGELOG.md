@@ -1,3 +1,8 @@
+## 2026-12-26 - Compact Local HUD and Setup (1.0.0.22)
+
+- **Updated the Local HUD.** Publishing, visibility, and setup controls share a toolbar. Panels reflow at narrow widths and the toolbar stays available while the content scrolls.
+- **Updated Setup.** Related HUD options share space on wider windows and stack when space is limited.
+
 ## 2026-12-04 - DTR commands (1.0.0.20)
 
 - **Added DTR commands.** Use `/ttsl dtron` or `/ttsl dtroff` to show or hide this plugin's server info bar entry.

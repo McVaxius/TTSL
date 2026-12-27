@@ -29,7 +29,7 @@ public sealed class MainWindow : PositionedWindow, IDisposable
             MinimumSize = new Vector2(540f, 360f),
             MaximumSize = new Vector2(2200f, 1800f),
         };
-        Size = new Vector2(1480, 1040);
+        Size = plugin.Configuration.UiCompact ? new Vector2(660, 1080) : new Vector2(1480, 668);
         SizeCondition = ImGuiCond.FirstUseEver;
         TitleBarButtons.Add(new()
         {
@@ -91,16 +91,19 @@ public sealed class MainWindow : PositionedWindow, IDisposable
         var wide = ImGui.GetContentRegionAvail().X >= 900 * MaterialTheme.Metrics.Scale;
         if (ImGui.BeginTable("##TTSLMainLayout", wide ? 2 : 1, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.NoSavedSettings))
         {
-            ImGui.TableSetupColumn("Snapshot", ImGuiTableColumnFlags.WidthStretch, 1f);
-            if(wide) ImGui.TableSetupColumn("Party", ImGuiTableColumnFlags.WidthStretch, 1f);
+            ImGui.TableSetupColumn("Snapshot", ImGuiTableColumnFlags.WidthStretch, .405f);
+            if (wide) ImGui.TableSetupColumn("Party", ImGuiTableColumnFlags.WidthStretch, .595f);
             ImGui.TableNextColumn();
-            Panel(()=>DrawPlayerPanel(player),cfg.UiCompact?212:248);
-            Panel(DrawRemoteHudPanel,cfg.UiCompact?286:330);
-            if(cfg.ShowConditionPanel) Panel(DrawConditionPanel,cfg.UiCompact?104:128);
-            if(cfg.ShowRepairSummary) Panel(DrawRepairPanel,cfg.UiCompact?104:126);
-            if(wide) ImGui.TableNextColumn();
-            if(cfg.ShowPartyStatus) Panel(()=>DrawPartyPanel(snapshots), (cfg.UiCompact?100:124)+(cfg.UiCompact?44:52)*Math.Max(1,snapshots.Count));
-            if(cfg.ShowPartyRadar) Panel(()=>DrawRadarPanel(player,snapshots),cfg.UiCompact?360:440);
+            Panel(() => DrawPlayerPanel(player), 163);
+            DrawConditionAndEquipment(cfg);
+            if (wide)
+            {
+                Panel(DrawRemoteHudPanel, 218);
+                ImGui.TableNextColumn();
+            }
+            if (cfg.ShowPartyStatus) Panel(() => DrawPartyPanel(snapshots), 78 + 31 * Math.Max(1, snapshots.Count));
+            if (cfg.ShowPartyRadar) Panel(() => DrawRadarPanel(player, snapshots, wide), wide ? 310 : 216);
+            if (!wide) Panel(DrawRemoteHudPanel, 218);
             ImGui.EndTable();
         }
 
@@ -121,7 +124,7 @@ public sealed class MainWindow : PositionedWindow, IDisposable
         }
         var scale=MaterialTheme.Metrics.Scale; var start=ImGui.GetCursorScreenPos();
         var icon = plugin.OriginalIcon;
-        var imageMin = start + new Vector2(0, 8) * scale;
+        var imageMin = start + new Vector2(0, 4) * scale;
         MaterialCanvas.DrawImage(ImGui.GetWindowDrawList(), icon.Handle, icon.Size,
             imageMin, imageMin + new Vector2(44 * scale));
         ImGui.SetCursorScreenPos(start+new Vector2(62,6)*scale);
@@ -131,34 +134,41 @@ public sealed class MainWindow : PositionedWindow, IDisposable
         var toolbarWidth = MathF.Ceiling(MaterialText.Measure(UiText.T("Ko-fi")).X
             + MaterialText.Measure(UiText.T("Discord")).X + 4 * ImGui.GetStyle().FramePadding.X + ImGui.GetStyle().ItemSpacing.X) + scale;
         var single=right-ImGui.GetItemRectMax().X>toolbarWidth+ImGui.GetStyle().ItemSpacing.X;
-        ImGui.SetCursorScreenPos(single?new Vector2(right-toolbarWidth,start.Y+12*scale):start+new Vector2(0,TtslPresentation.HeaderHeight)*scale);
+        var headerHeight = MathF.Max(48 * scale, ImGui.GetItemRectMax().Y - start.Y);
+        ImGui.SetCursorScreenPos(single ? new Vector2(right-toolbarWidth,start.Y+8*scale) : start + new Vector2(0, headerHeight));
         if(UiGui.SmallButton("Ko-fi")) Process.Start(new ProcessStartInfo{FileName=PluginInfo.SupportUrl,UseShellExecute=true});
         ImGui.SameLine(); if(UiGui.SmallButton("Discord")) Process.Start(new ProcessStartInfo{FileName=PluginInfo.DiscordUrl,UseShellExecute=true});
         if(ImGui.IsItemHovered()) UiGui.SetTooltip(PluginInfo.DiscordFeedbackNote);
-        ImGui.SetCursorScreenPos(start+new Vector2(0,(single?TtslPresentation.HeaderHeight:TtslPresentation.HeaderHeight+38))*scale);
-        ImGui.Spacing();
-    }
-
-    private static void Flow(string label,bool action=false)
-    {
-        var labelWidth=MaterialText.Measure(UiText.T(label)).X;
-        var needed=action?Math.Max(156*MaterialTheme.Metrics.Scale,labelWidth+76*MaterialTheme.Metrics.Scale):labelWidth+ImGui.GetFrameHeight()+32*MaterialTheme.Metrics.Scale;
-        if(ImGui.GetItemRectMax().X+needed<ImGui.GetWindowPos().X+ImGui.GetWindowSize().X-ImGui.GetStyle().WindowPadding.X) ImGui.SameLine();
+        ImGui.SetCursorScreenPos(start + new Vector2(0, single ? headerHeight : Math.Max(headerHeight, ImGui.GetCursorScreenPos().Y - start.Y)));
     }
 
     private static void Panel(Action draw,float logicalHeight) => TtslPresentation.Panel(draw, logicalHeight);
 
     private void DrawToolbar(Configuration cfg)
     {
-        using var actionFont=UiText.Font(UiFontRole.Action);
-        using var actions=MaterialControls.Push(TtslPresentation.Controls());
+        using var actionFont = UiText.Font(UiFontRole.BodyStrong);
+        using var actions = MaterialControls.Push(MaterialControlContext.Toolbar);
+        var scale = MaterialTheme.Metrics.Scale;
+        var height = 33 * scale;
+        var available = ImGui.GetContentRegionAvail().X;
+        var right = ImGui.GetCursorScreenPos().X + available;
+        var gap = ImGui.GetStyle().ItemSpacing.X;
+        var minimums = new[] { "HUD", "DTR", "Krangle", "Enumerate", "Setup", "Settings" }
+            .Select((label, index) => index < 4
+                ? Math.Max(MaterialText.Measure(UiGui.ToggleActionCaption(label, false)).X, MaterialText.Measure(UiGui.ToggleActionCaption(label, true)).X)
+                : MaterialText.Measure(UiText.T(label)).X + ImGui.GetStyle().FramePadding.X * 2)
+            .Select(width => MathF.Ceiling(width + 12 * scale)).ToArray();
+        var minimumTotal = minimums.Sum() + gap * (minimums.Length - 1);
+        var slot = Math.Clamp(MathF.Floor((available - gap * 5) / 6), 0, 128 * scale);
+        var expanded = minimumTotal <= available && minimums.Max() > slot ? Math.Max(0, (available - minimumTotal) / 6) : 0;
+        var widths = minimums.Select(minimum => expanded > 0 ? MathF.Floor(minimum + expanded) : Math.Max(minimum, slot)).ToArray();
         var enabled = cfg.OverlayEnabled;
-        if (UiGui.ToggleAction("HUD", ref enabled, MaterialIcon.Monitor))
+        if (UiGui.ToggleAction("HUD", ref enabled, new Vector2(widths[0], height)))
             plugin.SetOverlayEnabled(enabled, "main window");
 
-        Flow("DTR",true);
+        Flow(widths[1]);
         var dtrEnabled = cfg.DtrBarEnabled;
-        if (UiGui.ToggleAction("DTR", ref dtrEnabled, MaterialIcon.Chart))
+        if (UiGui.ToggleAction("DTR", ref dtrEnabled, new Vector2(widths[1], height)))
         {
             cfg.DtrBarEnabled = dtrEnabled;
             plugin.SaveConfiguration();
@@ -166,16 +176,16 @@ public sealed class MainWindow : PositionedWindow, IDisposable
         if (ImGui.IsItemHovered())
             UiGui.SetTooltip("Show TTSL status in the server info bar.");
 
-        Flow("Krangle",true);
+        Flow(widths[2]);
         var krangleEnabled = cfg.KrangleEnabled;
-        if (UiGui.ToggleAction("Krangle", ref krangleEnabled, MaterialIcon.Refresh))
+        if (UiGui.ToggleAction("Krangle", ref krangleEnabled, new Vector2(widths[2], height)))
             plugin.SetKrangleEnabled(krangleEnabled, "main window");
         if (ImGui.IsItemHovered())
             UiGui.SetTooltip("Obfuscate displayed player names for screenshots.");
 
-        Flow("Enumerate",true);
+        Flow(widths[3]);
         var enumeratePartyMembers = cfg.EnumeratePartyMembers;
-        if (UiGui.ToggleAction("Enumerate", ref enumeratePartyMembers, MaterialIcon.Table))
+        if (UiGui.ToggleAction("Enumerate", ref enumeratePartyMembers, new Vector2(widths[3], height)))
         {
             cfg.EnumeratePartyMembers = enumeratePartyMembers;
             plugin.SaveConfiguration();
@@ -183,59 +193,66 @@ public sealed class MainWindow : PositionedWindow, IDisposable
         if (ImGui.IsItemHovered())
             UiGui.SetTooltip("Use party slot numbers on the radar.");
 
-        Flow("Setup",true);
-        if (UiGui.Button("Setup",new Vector2(Math.Max(150,MaterialText.Measure(UiText.T("Setup")).X/MaterialTheme.Metrics.Scale+60)*MaterialTheme.Metrics.Scale,
-            MaterialControlMetrics.Measure(MaterialTheme.Metrics, ImGui.GetTextLineHeight(), MaterialControlContext.Toolbar).Height)))
+        Flow(widths[4]);
+        if (UiGui.Button("Setup", new Vector2(widths[4], height)))
             plugin.OpenSetupWizard();
         if (ImGui.IsItemHovered())
             UiGui.SetTooltip("Open the guided local/web HUD setup.");
 
-        Flow("Settings",true);
-        if (UiGui.Button("Settings",new Vector2(Math.Max(150,MaterialText.Measure(UiText.T("Settings")).X/MaterialTheme.Metrics.Scale+60)*MaterialTheme.Metrics.Scale,
-            MaterialControlMetrics.Measure(MaterialTheme.Metrics, ImGui.GetTextLineHeight(), MaterialControlContext.Toolbar).Height)))
+        Flow(widths[5]);
+        if (UiGui.Button("Settings", new Vector2(widths[5], height)))
             plugin.ToggleConfigUi();
 
-        Flow("Settings");
-        UiGui.TextDisabled("/ttsl ws | /ttsl j");
+        const string commands = "/ttsl ws | /ttsl j";
+        var commandsWidth = MaterialText.Measure(commands).X;
+        if (!Flow(commandsWidth) && commandsWidth < available)
+            ImGui.SetCursorScreenPos(new Vector2(right - commandsWidth, ImGui.GetCursorScreenPos().Y));
+        MaterialText.TextDisabled(commands);
+
+        bool Flow(float nextWidth)
+        {
+            var fits = ImGui.GetItemRectMax().X + gap + nextWidth <= right;
+            if (fits) ImGui.SameLine();
+            return fits;
+        }
     }
 
     private void DrawPlayerPanel(ICharacter player)
     {
         Heading("Snapshot");
         using var metricRows = MetricRows();
-        if(ImGui.BeginTable("##TTSLCoreMetrics",2,ImGuiTableFlags.SizingStretchProp|ImGuiTableFlags.NoSavedSettings))
+        if (ImGui.BeginTable("##TTSLCoreMetrics", 2, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.NoSavedSettings))
         {
-            MetricColumns("Character", "Area", "Position (X, Y, Z)", "HP", "MP", "Party Size");
-            Pair("Character",plugin.GetDisplayName(player.Name.TextValue));
+            DrawMetricCell("Character", plugin.GetDisplayName(player.Name.TextValue));
             var territoryId = Plugin.ClientState.TerritoryType;
-            Pair("Area", AreaDisplay(plugin.GetResolvedTerritoryName(territoryId), territoryId));
-            Pair("Position (X, Y, Z)",string.Format(UiText.Current.Culture,"{0:F1}, {1:F1}, {2:F1}",player.Position.X,player.Position.Y,player.Position.Z));
-            ImGui.TableNextColumn();UiGui.Text("HP");ImGui.TableNextColumn();
-            ImGui.ProgressBar(player.MaxHp>0?player.CurrentHp/(float)player.MaxHp:0,new Vector2(-1,18*MaterialTheme.Metrics.Scale),GetPercentText(player.CurrentHp,player.MaxHp));
-            ImGui.TableNextColumn();UiGui.Text("MP");ImGui.TableNextColumn();
-            ImGui.PushStyleColor(ImGuiCol.PlotHistogram,new Vector4(.25f,.8f,.42f,1));
-            ImGui.ProgressBar(player.CurrentMp/(float)MaxMana,new Vector2(-1,18*MaterialTheme.Metrics.Scale),string.Format(UiText.Current.Culture,"{0:N0} / {1:N0}",player.CurrentMp,MaxMana));ImGui.PopStyleColor();
-            Pair("Party Size",Plugin.PartyList.Length.ToString(UiText.Current.Culture));ImGui.EndTable();
+            DrawMetricCell("Area", AreaDisplay(plugin.GetResolvedTerritoryName(territoryId), territoryId));
+            DrawMetricCell("Position (X, Y, Z)", string.Format(UiText.Current.Culture, "{0:F1}, {1:F1}, {2:F1}", player.Position.X, player.Position.Y, player.Position.Z));
+            DrawMetricCell("Party Size", Plugin.PartyList.Length.ToString(UiText.Current.Culture));
+            DrawResourceMeter("HP", player.MaxHp > 0 ? player.CurrentHp / (float)player.MaxHp : 0, GetPercentText(player.CurrentHp, player.MaxHp));
+            DrawResourceMeter("MP", player.CurrentMp / (float)MaxMana, string.Format(UiText.Current.Culture, "{0:N0} / {1:N0}", player.CurrentMp, MaxMana));
+            ImGui.EndTable();
         }
+    }
+
+    private static void DrawResourceMeter(string label, float value, string display)
+    {
+        ImGui.TableNextColumn();
+        var width = ImGui.GetContentRegionAvail().X;
+        var labelWidth = MaterialText.Measure(UiText.T(label)).X;
+        UiGui.TextDisabled(label);
+        var gap = ImGui.GetStyle().ItemSpacing.X;
+        if (width >= labelWidth + gap + MaterialText.Measure(display).X + 12 * MaterialTheme.Metrics.Scale)
+            ImGui.SameLine();
+        using var meter = new MaterialStyleScope();
+        meter.Color(ImGuiCol.PlotHistogram, MaterialTheme.Current.Colors.PrimaryContainer);
+        ImGui.ProgressBar(value, new Vector2(-1, 21 * MaterialTheme.Metrics.Scale), display);
     }
     private static void Heading(string text)
     {
         if (MaterialTheme.Current.IsLcars) { using (UiText.Font(UiFontRole.PluginName)) MaterialLcars.PanelHeading(UiText.T(text)); return; }
         if (TtslPresentation.HasMaterial) { using (UiText.Font(UiFontRole.PluginName)) MaterialSkin.Heading(UiText.T(text)); return; }
-        var s=MaterialTheme.Metrics.Scale;var p=ImGui.GetCursorScreenPos();var ink=MaterialTheme.Current.Colors.OnSurface;
-        var icon=text switch { "Snapshot" or "Party"=>MaterialIcon.Person, "Conditions"=>MaterialIcon.Document, "Equipment"=>MaterialIcon.Settings, _=>MaterialIcon.Link };
-        if(text=="Party Radar")
-        {
-            var dl=ImGui.GetWindowDrawList();var centre=p+new Vector2(12,12)*s;var color=MaterialCanvas.Color(ink);
-            dl.AddCircle(centre,10*s,color,24,2*s);dl.AddCircle(centre,5*s,color,20,2*s);
-            dl.AddLine(centre-new Vector2(14,0)*s,centre+new Vector2(14,0)*s,color,s);
-            dl.AddLine(centre-new Vector2(0,14)*s,centre+new Vector2(0,14)*s,color,s);
-        }
-        else MaterialIcons.Draw(icon,p,24*s,text=="Remote HUD"?MaterialTheme.Current.Colors.Primary:ink);
-        ImGui.SetCursorScreenPos(p+new Vector2(36*s,0));
-        using(UiText.Font(UiFontRole.PluginName)) UiGui.Text(text);ImGui.Separator();
+        using (UiText.Font(UiFontRole.BodyStrong)) UiGui.TextWrapped(text);
     }
-    private static void Pair(string label,string value){ImGui.TableNextColumn();UiGui.Text(label);ImGui.TableNextColumn();MaterialText.Text(value);}
 
     private static string AreaDisplay(string? resolvedName, uint territoryId)
         => resolvedName ?? UiText.T("Area") + " " + territoryId.ToString(UiText.Current.Culture);
@@ -250,47 +267,69 @@ public sealed class MainWindow : PositionedWindow, IDisposable
         return scope;
     }
 
-    private static void MetricColumns(params string[] labels)
-    {
-        var labelMinimum = labels.Max(label => MaterialText.Measure(UiText.T(label)).X);
-        var preferred = ImGui.GetContentRegionAvail().X * .34f;
-        ImGui.TableSetupColumn("##label", ImGuiTableColumnFlags.WidthFixed, Math.Max(preferred, MathF.Ceiling(labelMinimum)));
-        ImGui.TableSetupColumn("##value", ImGuiTableColumnFlags.WidthStretch);
-    }
-
     private void DrawRemoteHudPanel()
     {
         var cfg = plugin.Configuration;
         var publisher = plugin.RemoteHudPublisher;
-
+        var width = ImGui.GetContentRegionAvail().X;
         Heading("Remote HUD");
+        var buttonWidth = MaterialText.Measure(UiText.T("Open Web HUD")).X + ImGui.GetStyle().FramePadding.X * 2;
+        var remaining = width - ImGui.GetItemRectSize().X - buttonWidth;
+        if (remaining >= ImGui.GetStyle().ItemSpacing.X) ImGui.SameLine(0, remaining);
+        if (UiGui.SmallButton("Open Web HUD")) plugin.OpenRemoteViewer();
+        if (ImGui.IsItemHovered()) UiGui.SetTooltip("Open the Python remote HUD in your default browser.");
 
         using var metricRows = MetricRows();
-        if (ImGui.BeginTable("##TTSLRemoteMetrics", 2, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.NoSavedSettings))
+        if (ImGui.BeginTable("##TTSLRemoteMetrics", 2, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.NoSavedSettings))
         {
-            MetricColumns("State", "Update Cadence", "Server", "Client", "Account", "Web Text", "Shot", "CCTV", "FB", "Last OK");
-            Pair("State", UiText.T(GetRemoteStateText(cfg, publisher)));
-            Pair("Update Cadence", string.Format(UiText.Current.Culture,"{0:N0} ms / {1:N0} ms",Math.Max(100,cfg.RemotePositionIntervalMs),Math.Max(500,cfg.RemoteFullSnapshotIntervalMs)));
-            Pair("Server", cfg.RemoteServerUrl);
-            Pair("Client", publisher.LastCharacterKey == null ? UiText.T("Waiting") : plugin.GetDisplayName(publisher.LastCharacterKey));
-            Pair("Account", publisher.LastAccountId ?? CurrentAccountDisplay(plugin.GetCurrentAccountId()));
-            Pair("Web Text",UiText.T(cfg.AllowWebEchoCommands?"On":"Off"));
-            Pair("Shot",UiText.T(cfg.AllowWebScreenshotRequests?"On":"Off"));
-            Pair("CCTV",UiText.T(cfg.AllowWebCctvStreaming?"On":"Off"));
-            Pair("FB",UiText.T(cfg.EnablePluginFullBodyFallback?"On":"Off"));
-            Pair("Last OK", publisher.LastSuccessUtc.HasValue
+            DrawMetricCell("State", UiText.T(GetRemoteStateText(cfg, publisher)));
+            DrawMetricCell("Last OK", publisher.LastSuccessUtc.HasValue
                 ? publisher.LastSuccessUtc.Value.ToLocalTime().ToString("T",UiText.Current.Culture)
                 : UiText.T("None"));
+            DrawMetricCell("Server", cfg.RemoteServerUrl);
+            DrawMetricCell("Update Cadence", string.Format(UiText.Current.Culture,"{0:N0} ms / {1:N0} ms",Math.Max(100,cfg.RemotePositionIntervalMs),Math.Max(500,cfg.RemoteFullSnapshotIntervalMs)));
+            DrawMetricCell("Client", publisher.LastCharacterKey == null ? UiText.T("Waiting") : plugin.GetDisplayName(publisher.LastCharacterKey));
+            DrawMetricCell("Account", publisher.LastAccountId ?? CurrentAccountDisplay(plugin.GetCurrentAccountId()));
+            ImGui.EndTable();
+        }
+        ImGui.Separator();
+        var flags = new[] { ("Web Text", cfg.AllowWebEchoCommands), ("Shot", cfg.AllowWebScreenshotRequests),
+            ("CCTV", cfg.AllowWebCctvStreaming), ("FB", cfg.EnablePluginFullBodyFallback) };
+        var flagWidth = flags.Max(flag => MaterialText.Measure(UiGui.ToggleActionCaption(flag.Item1, flag.Item2)).X) + 20 * MaterialTheme.Metrics.Scale;
+        var columns = width >= flagWidth * 4 ? 4 : width >= flagWidth * 2 ? 2 : 1;
+        if (ImGui.BeginTable("##TTSLRemotePermissions", columns, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.NoSavedSettings))
+        {
+            foreach (var (label, enabled) in flags)
+            {
+                ImGui.TableNextColumn();
+                MaterialText.TextWrapped(UiGui.ToggleActionCaption(label, enabled));
+            }
             ImGui.EndTable();
         }
 
-        if (UiGui.SmallButton("Open Web HUD"))
-            plugin.OpenRemoteViewer();
-        if (ImGui.IsItemHovered())
-            UiGui.SetTooltip("Open the Python remote HUD in your default browser.");
-
         if (!string.IsNullOrWhiteSpace(publisher.LastError))
             UiGui.TextColored(new Vector4(1f, 0.55f, 0.4f, 1f), $"Last error: {publisher.LastError}");
+    }
+
+    private void DrawConditionAndEquipment(Configuration cfg)
+    {
+        if (!cfg.ShowConditionPanel && !cfg.ShowRepairSummary) return;
+        var pair = cfg.ShowConditionPanel && cfg.ShowRepairSummary && ImGui.GetContentRegionAvail().X >= 500 * MaterialTheme.Metrics.Scale;
+        if (!ImGui.BeginTable("##TTSLLocalDetails", pair ? 2 : 1, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.NoSavedSettings)) return;
+        try
+        {
+            if (cfg.ShowConditionPanel)
+            {
+                ImGui.TableNextColumn();
+                Panel(DrawConditionPanel, 90);
+            }
+            if (cfg.ShowRepairSummary)
+            {
+                ImGui.TableNextColumn();
+                Panel(DrawRepairPanel, 90);
+            }
+        }
+        finally { ImGui.EndTable(); }
     }
 
     private void DrawConditionPanel()
@@ -319,12 +358,11 @@ public sealed class MainWindow : PositionedWindow, IDisposable
         }
 
         using var metricRows = MetricRows();
-        if (ImGui.BeginTable("##TTSLRepair", 2, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.NoSavedSettings))
+        if (ImGui.BeginTable("##TTSLRepair", 3, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.NoSavedSettings))
         {
-            MetricColumns("Min", "Avg", "Slots");
-            Pair("Min", summary.MinCondition.Value.ToString("0",UiText.Current.Culture)+"%");
-            Pair("Avg", summary.AverageCondition.ToString("0",UiText.Current.Culture)+"%");
-            Pair("Slots", summary.EquippedCount.ToString(UiText.Current.Culture));
+            DrawMetricCell("Min", summary.MinCondition.Value.ToString("0",UiText.Current.Culture)+"%");
+            DrawMetricCell("Avg", summary.AverageCondition.ToString("0",UiText.Current.Culture)+"%");
+            DrawMetricCell("Slots", summary.EquippedCount.ToString(UiText.Current.Culture));
             ImGui.EndTable();
         }
     }
@@ -339,19 +377,20 @@ public sealed class MainWindow : PositionedWindow, IDisposable
             return;
         }
 
-        using var tightRows = TtslPresentation.Compact ? MaterialTable.PushTightRows() : default;
+        using var tightRows = MaterialTable.PushTightRows();
         if (ImGui.BeginTable("##TTSLPartyTable", 5, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg | ImGuiTableFlags.NoSavedSettings))
         {
-            ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed, 24f);
-            ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch, 1.7f);
-            ImGui.TableSetupColumn("Job", ImGuiTableColumnFlags.WidthFixed, 100f*MaterialTheme.Metrics.Scale);
-            ImGui.TableSetupColumn("HP", ImGuiTableColumnFlags.WidthFixed, 100f*MaterialTheme.Metrics.Scale);
-            ImGui.TableSetupColumn("Dist", ImGuiTableColumnFlags.WidthFixed, 120f*MaterialTheme.Metrics.Scale);
-            UiGui.TableHeadersRow((TtslPresentation.Compact?40:48)*MaterialTheme.Metrics.Scale);
+            var scale = MaterialTheme.Metrics.Scale;
+            ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed, 32 * scale);
+            ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch, 5f);
+            ImGui.TableSetupColumn("Job", ImGuiTableColumnFlags.WidthStretch, 1.4f);
+            ImGui.TableSetupColumn("HP", ImGuiTableColumnFlags.WidthStretch, 1.15f);
+            ImGui.TableSetupColumn("Dist", ImGuiTableColumnFlags.WidthStretch, 1.15f);
+            UiGui.TableHeadersRow(25 * scale);
 
             foreach (var snapshot in snapshots)
             {
-                ImGui.TableNextRow(ImGuiTableRowFlags.None, TtslPresentation.Compact ? 0 : 52 * MaterialTheme.Metrics.Scale);
+                ImGui.TableNextRow(ImGuiTableRowFlags.None, 31 * scale);
 
                 ImGui.TableSetColumnIndex(0);
                 UiGui.TextUnformatted(snapshot.SlotText);
@@ -399,7 +438,7 @@ public sealed class MainWindow : PositionedWindow, IDisposable
         ImGui.SetCursorScreenPos(p+new Vector2(32*s,0));MaterialText.Text(job);
     }
 
-    private void DrawRadarPanel(ICharacter localPlayer, IReadOnlyList<PartySnapshot> snapshots)
+    private void DrawRadarPanel(ICharacter localPlayer, IReadOnlyList<PartySnapshot> snapshots, bool wide)
     {
         Heading("Party Radar");
         var inCombat = Plugin.Condition[ConditionFlag.InCombat];
@@ -412,11 +451,9 @@ public sealed class MainWindow : PositionedWindow, IDisposable
         var radarMode = inCombat ? "combat" : "travel";
         UiGui.TextDisabled(UiText.F("Showing {0:F0}y x {1:F0}y ({2}).",spanWidth,spanHeight,UiText.T(radarMode)));
 
-        var availableWidth = MathF.Max(140f, ImGui.GetContentRegionAvail().X);
-        var desiredEdge = Math.Clamp(plugin.Configuration.RadarBoxSizePixels, 96f, 320f);
-        var canvasEdge = MathF.Min(availableWidth, desiredEdge);
+        var availableWidth = MathF.Max(1, ImGui.GetContentRegionAvail().X);
         var ratio=Math.Clamp(plugin.Configuration.RadarBoxSizePixels/160f,.6f,2f);
-        var canvasSize = new Vector2(Math.Max(canvasEdge, availableWidth-32*MaterialTheme.Metrics.Scale), (plugin.Configuration.UiCompact ? 260 : 330)*ratio*MaterialTheme.Metrics.Scale);
+        var canvasSize = new Vector2(availableWidth, (wide ? 236 : 138) * ratio * MaterialTheme.Metrics.Scale);
         var drawList = ImGui.GetWindowDrawList();
         var topLeft = ImGui.GetCursorScreenPos();
         var bottomRight = topLeft + canvasSize;
@@ -504,15 +541,20 @@ public sealed class MainWindow : PositionedWindow, IDisposable
     {
         ImGui.TableNextColumn();
         UiGui.TextDisabled(label);
-        UiGui.TextWrapped(value);
+        MaterialText.TextWrapped(value);
     }
 
     private static void DrawConditionCell(string label, bool active)
     {
         ImGui.TableNextColumn();
-        UiGui.TextColored(active
-            ? new Vector4(0.35f, 0.95f, 0.45f, 1f)
-            : MaterialTheme.Current.Colors.OnSurfaceVariant, UiText.T(label)+"  "+UiText.T(active?"Yes":"No"));
+        var scale = MaterialTheme.Metrics.Scale;
+        var ink = active ? new Vector4(0.35f, 0.95f, 0.45f, 1f) : MaterialTheme.Current.Colors.Outline;
+        var pos = ImGui.GetCursorScreenPos();
+        ImGui.GetWindowDrawList().AddCircleFilled(pos + new Vector2(4 * scale, ImGui.GetTextLineHeight() * .5f), 3 * scale, MaterialCanvas.Color(ink));
+        ImGui.Dummy(new Vector2(8 * scale, ImGui.GetTextLineHeight()));
+        ImGui.SameLine(0, 4 * scale);
+        UiGui.TextWrapped(label);
+        if (ImGui.IsItemHovered()) UiGui.SetTooltip(active ? "Yes" : "No");
     }
 
     private static string GetPercentText(long current, long max)
