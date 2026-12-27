@@ -1,4 +1,4 @@
-## 2026-12-26 - Compact Local HUD and Setup (1.0.0.22)
+## 2026-12-26 - 1.0.0.22 - Compact Local HUD and Setup
 
 - **Updated the Local HUD.** Publishing, visibility, and setup controls share a toolbar. Panels reflow at narrow widths and the toolbar stays available while the content scrolls.
 - **Updated Setup.** Related HUD options share space on wider windows and stack when space is limited.
